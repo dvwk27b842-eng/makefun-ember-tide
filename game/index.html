@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ember &amp; Tide — a card duel</title>
+<noscript><p style="font-family:sans-serif;padding:2rem">The cards stay face-down while scripts are off — flip JavaScript on in your browser settings and the duel can begin.</p></noscript>
+<meta name="description" content="Ember &amp; Tide: a one-page card duel. Spend energy, play fire and tide cards, and bring the Keeper from 30 life to zero.">
+<meta name="theme-color" content="#0b1020">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Georgia, 'Times New Roman', serif; background: #10131f; color: #f2e8d5;
+         min-height: 100vh; overflow: hidden; }
+  #stage { position: relative; width: 1280px; height: 800px; margin: 0 auto;
+           background: radial-gradient(ellipse at 50% 30%, #2a3358 0%, #161b30 55%, #0c0f1c 100%); }
+  .screen { position: absolute; inset: 0; display: none; flex-direction: column;
+            align-items: center; justify-content: center; }
+  .screen.on { display: flex; }
+  h1 { font-size: 84px; letter-spacing: 4px; color: #ffb45e;
+       text-shadow: 0 0 34px rgba(255,140,40,.55), 0 4px 0 #7a3a10; }
+  h1 .tide { color: #6fd3e7; text-shadow: 0 0 34px rgba(60,180,220,.55), 0 4px 0 #14586e; }
+  .tag { font-size: 22px; font-style: italic; color: #cfc4a8; margin: 14px 0 30px; }
+  .rules { width: 640px; background: rgba(20,24,44,.85); border: 1px solid #4a5578;
+           border-radius: 14px; padding: 20px 28px; font-size: 17px; line-height: 1.55; }
+  .rules b { color: #ffb45e; }
+  button { font-family: inherit; cursor: pointer; }
+  .big { margin-top: 32px; font-size: 26px; padding: 14px 54px; border-radius: 999px;
+         border: 2px solid #ffb45e; background: linear-gradient(#8a4a16,#5e2f0c);
+         color: #ffe9c9; letter-spacing: 2px; }
+  .big:hover { filter: brightness(1.25); }
+  /* battle */
+  #battle { justify-content: flex-start; padding: 18px 34px; }
+  .side { width: 100%; display: flex; align-items: center; gap: 22px; }
+  .portrait { width: 92px; height: 92px; border-radius: 50%; flex: none;
+              display: flex; align-items: center; justify-content: center; font-size: 46px;
+              border: 3px solid #6b7699; background: radial-gradient(circle at 35% 30%, #3d4a7a, #1c2340); }
+  .who { font-size: 24px; letter-spacing: 1px; }
+  .hpbar { width: 340px; height: 22px; background: #2a1c1c; border: 1px solid #7a4a4a;
+           border-radius: 11px; overflow: hidden; margin-top: 6px; position: relative; }
+  .hpfill { height: 100%; background: linear-gradient(90deg,#c73e2e,#e86a4a); transition: width .45s; }
+  .hptext { position: absolute; inset: 0; text-align: center; font-size: 15px; line-height: 22px;
+            color: #fff; text-shadow: 0 1px 2px #000; }
+  .shield { font-size: 19px; color: #8fd8ef; }
+  .energy { font-size: 21px; color: #ffd76e; letter-spacing: 3px; }
+  .deckinfo { margin-left: auto; font-size: 16px; color: #aab4d4; text-align: right; line-height: 1.5; }
+  #log { width: 100%; height: 44px; margin: 8px 0; display: flex; align-items: center;
+         justify-content: center; font-size: 20px; font-style: italic; color: #e8dcbc;
+         background: rgba(16,20,38,.7); border-radius: 10px; border: 1px solid #39436a; }
+  .hand { display: flex; gap: 16px; justify-content: center; width: 100%; }
+  .card { width: 168px; height: 238px; border-radius: 14px; padding: 12px; position: relative;
+          border: 2px solid #8a7a52; background: linear-gradient(165deg,#f6ecd2,#e3d3ac);
+          color: #2c2416; box-shadow: 0 8px 20px rgba(0,0,0,.5); transition: transform .15s;
+          display: flex; flex-direction: column; }
+  .card.playable:hover { transform: translateY(-16px) scale(1.04); cursor: pointer;
+                         border-color: #ffb45e; box-shadow: 0 16px 30px rgba(255,150,50,.35); }
+  .card.dim { filter: grayscale(.55) brightness(.72); }
+  .card .cost { position: absolute; top: -12px; left: -12px; width: 40px; height: 40px;
+                border-radius: 50%; background: radial-gradient(circle at 35% 30%,#ffe29a,#d99a26);
+                border: 2px solid #8a5f10; color: #4a3205; font-size: 22px; font-weight: bold;
+                display: flex; align-items: center; justify-content: center; }
+  .card .name { font-size: 18px; font-weight: bold; text-align: center; min-height: 44px;
+                display: flex; align-items: center; justify-content: center; }
+  .card .art { height: 84px; border-radius: 9px; display: flex; align-items: center;
+               justify-content: center; font-size: 52px; margin: 4px 0 8px; }
+  .ember .art { background: radial-gradient(circle,#ff9a3c,#a83c10); }
+  .tide .art { background: radial-gradient(circle,#5fc6dd,#175d78); }
+  .leaf .art { background: radial-gradient(circle,#8fce62,#356b22); }
+  .stone .art { background: radial-gradient(circle,#b8b0a0,#5d574c); }
+  .card .suit { text-align: center; font-size: 13px; letter-spacing: 2px; color: #6b5a38;
+                text-transform: uppercase; }
+  .card .text { text-align: center; font-size: 16px; line-height: 1.35; margin-top: 5px; }
+  .card.back { background: repeating-linear-gradient(45deg,#26315c 0 12px,#1b2347 12px 24px);
+               border-color: #55639c; align-items: center; justify-content: center;
+               color: #ffd76e; font-size: 44px; }
+  #mid { width: 100%; display: flex; align-items: center; gap: 20px; margin: 6px 0; }
+  #turnlabel { font-size: 19px; color: #aab4d4; letter-spacing: 2px; }
+  #endturn { margin-left: auto; font-size: 20px; padding: 11px 36px; border-radius: 999px;
+             border: 2px solid #6fd3e7; background: linear-gradient(#175d78,#0e3a4c); color: #dff6fc; }
+  #endturn:hover { filter: brightness(1.3); }
+  #endturn:disabled { opacity: .4; cursor: default; }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-9px)}
+                     55%{transform:translateX(8px)} 80%{transform:translateX(-4px)} }
+  .floatnum { position: absolute; font-size: 34px; font-weight: bold; color: #ff7a5c;
+              text-shadow: 0 2px 4px #000; animation: floatup 1s forwards; pointer-events: none; }
+  @keyframes floatup { from { opacity: 1; transform: translateY(0); }
+                       to { opacity: 0; transform: translateY(-64px); } }
+  .endtitle { font-size: 76px; letter-spacing: 3px; }
+  .win { color: #ffd76e; text-shadow: 0 0 36px rgba(255,200,60,.6); }
+  .lose { color: #8fa3cc; text-shadow: 0 0 36px rgba(90,120,200,.5); }
+  .endsub { font-size: 23px; font-style: italic; color: #cfc4a8; margin-top: 16px; }
+  .hint { margin-top: 22px; font-size: 15px; color: #8a94b8; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <section id="title" class="screen">
+    <h1>EMBER <span class="tide">&amp; TIDE</span></h1>
+    <div class="tag">A card duel against the Keeper of the Drowned Bell</div>
+    <div class="rules">
+      Both duelists start at <b>30 life</b>. Each turn you gain energy and draw cards.
+      Play <b>Ember</b> cards to burn, <b>Tide</b> cards to shield, <b>Leaf</b> cards to mend,
+      and <b>Stone</b> cards to crush. Shield absorbs damage first. First to fall loses the bell.
+      <br>Click a card (or press <b>1–5</b>) to play it, <b>E</b> to end your turn.
+    </div>
+    <button class="big" id="start">BEGIN THE DUEL</button>
+    <div class="hint">Keyboard &amp; mouse · sound on for the bell</div>
+  </section>
+
+  <section id="battle" class="screen">
+    <div class="side" id="foeside">
+      <div class="portrait" id="foeface">🔔</div>
+      <div>
+        <div class="who">The Keeper of the Drowned Bell</div>
+        <div class="hpbar"><div class="hpfill" id="foehp"></div><div class="hptext" id="foehptext"></div></div>
+      </div>
+      <div class="shield" id="foeshield"></div>
+      <div class="deckinfo" id="foedeck"></div>
+    </div>
+    <div class="hand" id="foehand" style="margin-top:10px"></div>
+    <div id="log">The bell tolls under the water…</div>
+    <div id="mid">
+      <div id="turnlabel">YOUR TURN</div>
+      <div class="energy" id="energy"></div>
+      <button id="endturn">End Turn (E)</button>
+    </div>
+    <div class="hand" id="myhand"></div>
+    <div class="side" id="myside" style="margin-top:12px">
+      <div class="portrait">🕯️</div>
+      <div>
+        <div class="who">You, the Lamplighter</div>
+        <div class="hpbar"><div class="hpfill" id="myhp"></div><div class="hptext" id="myhptext"></div></div>
+      </div>
+      <div class="shield" id="myshield"></div>
+      <div class="deckinfo" id="mydeck"></div>
+    </div>
+  </section>
+
+  <section id="endscreen" class="screen">
+    <div class="endtitle" id="endtitle"></div>
+    <div class="endsub" id="endsub"></div>
+    <button class="big" id="again">DUEL AGAIN</button>
+  </section>
+</div>
+
+<script>
+"use strict";
+// Seeded RNG so screenshot states render the same table every time.
+let seed = 20261218;
+function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) {
+  const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+const CARDS = {
+  strike: { name: "Ember Strike", suit: "ember", icon: "🔥", cost: 1, dmg: 5,
+            text: "Deal 5 damage." },
+  nova:   { name: "Ember Nova", suit: "ember", icon: "💥", cost: 2, dmg: 8,
+            text: "Deal 8 damage." },
+  shield: { name: "Tide Shield", suit: "tide", icon: "🌊", cost: 1, shield: 6,
+            text: "Gain 6 shield." },
+  surge:  { name: "Tide Surge", suit: "tide", icon: "🌀", cost: 2, dmg: 4, shield: 4,
+            text: "Deal 4 damage. Gain 4 shield." },
+  mend:   { name: "Leaf Mend", suit: "leaf", icon: "🍃", cost: 2, heal: 7,
+            text: "Restore 7 life." },
+  snare:  { name: "Root Snare", suit: "leaf", icon: "🌿", cost: 1, dmg: 3, drain: 1,
+            text: "Deal 3 damage. Foe loses 1 energy next turn." },
+  slam:   { name: "Stone Slam", suit: "stone", icon: "🪨", cost: 3, dmg: 11,
+            text: "Deal 11 damage." },
+  spark:  { name: "Spark of Insight", suit: "stone", icon: "✨", cost: 0, draw: 2,
+            text: "Draw 2 cards." },
+};
+function buildDeck() {
+  return shuffle(["strike","strike","strike","nova","nova","shield","shield","shield",
+    "surge","surge","mend","mend","snare","snare","slam","slam","spark","spark",
+    "strike","shield"]);
+}
+
+let G = null;
+function newGame() {
+  seed = 20261218 + Math.floor(Math.random() * 100000);
+  G = { turn: 1, mine: true, over: false,
+        me:  { hp: 30, shield: 0, energy: 3, maxEnergy: 3, deck: buildDeck(), hand: [], discard: [], drain: 0 },
+        foe: { hp: 30, shield: 0, energy: 3, maxEnergy: 3, deck: buildDeck(), hand: [], discard: [], drain: 0 } };
+  draw(G.me, 5); draw(G.foe, 5);
+  log("The bell tolls under the water. Your move, Lamplighter.");
+  show("battle"); render();
+}
+function draw(p, n) {
+  for (let i = 0; i < n; i++) {
+    if (!p.deck.length) { p.deck = shuffle(p.discard.splice(0)); }
+    if (p.deck.length && p.hand.length < 7) p.hand.push(p.deck.pop());
+  }
+}
+function log(msg) { document.getElementById("log").textContent = msg; }
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+}
+
+// Tiny WebAudio bell / thud / chime, no files needed.
+let AC = null;
+function tone(freq, dur, type, gain) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain || 0.12, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+    o.connect(g).connect(AC.destination); o.start(); o.stop(AC.currentTime + dur);
+  } catch (e) { /* silent */ }
+}
+function sfx(kind) {
+  if (kind === "hit") { tone(140, 0.25, "triangle", 0.18); tone(70, 0.3, "sine", 0.15); }
+  if (kind === "shield") tone(620, 0.35, "sine", 0.1);
+  if (kind === "heal") { tone(520, 0.3); setTimeout(() => tone(780, 0.4), 120); }
+  if (kind === "bell") { tone(196, 1.4, "sine", 0.16); tone(294, 1.1, "sine", 0.08); }
+  if (kind === "play") tone(880, 0.12, "triangle", 0.06);
+}
+
+function floatNum(sideId, text, color) {
+  const side = document.getElementById(sideId);
+  const el = document.createElement("div");
+  el.className = "floatnum"; el.textContent = text; el.style.color = color;
+  el.style.left = "430px"; el.style.top = sideId === "foeside" ? "30px" : "640px";
+  document.getElementById("stage").appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+  side.classList.remove("shake"); void side.offsetWidth; side.classList.add("shake");
+}
+
+function applyCard(p, q, key, who) {
+  const c = CARDS[key];
+  if (c.dmg) {
+    const blocked = Math.min(q.shield, c.dmg);
+    q.shield -= blocked; q.hp -= (c.dmg - blocked);
+    floatNum(who === "me" ? "foeside" : "myside", "-" + c.dmg, "#ff7a5c");
+    sfx("hit");
+  }
+  if (c.shield) { p.shield += c.shield; sfx("shield"); }
+  if (c.heal) { p.hp = Math.min(30, p.hp + c.heal);
+    floatNum(who === "me" ? "myside" : "foeside", "+" + c.heal, "#9fe870"); sfx("heal"); }
+  if (c.draw) draw(p, c.draw);
+  if (c.drain) q.drain += c.drain;
+}
+
+function checkEnd() {
+  if (G.foe.hp <= 0 || G.me.hp <= 0) {
+    G.over = true;
+    const won = G.foe.hp <= 0;
+    document.getElementById("endtitle").textContent = won ? "THE BELL IS YOURS" : "THE TIDE TAKES YOU";
+    document.getElementById("endtitle").className = "endtitle " + (won ? "win" : "lose");
+    document.getElementById("endsub").textContent = won
+      ? "The Keeper bows. Somewhere below, the drowned bell rings clear at last."
+      : "Your lamp gutters out, and the Keeper keeps the bell another winter.";
+    sfx("bell");
+    setTimeout(() => show("endscreen"), 900);
+    return true;
+  }
+  return false;
+}
+
+function playCard(i) {
+  if (!G || G.over || !G.mine) return;
+  const key = G.me.hand[i]; if (!key) return;
+  const c = CARDS[key];
+  if (c.cost > G.me.energy) { log("Not enough energy for " + c.name + "."); return; }
+  G.me.energy -= c.cost;
+  G.me.hand.splice(i, 1); G.me.discard.push(key);
+  sfx("play");
+  applyCard(G.me, G.foe, key, "me");
+  log("You play " + c.name + ". " + c.text);
+  render();
+  checkEnd();
+}
+
+function startTurn(p, isMe) {
+  p.maxEnergy = Math.min(6, p.maxEnergy + (G.turn > 1 ? 1 : 0));
+  p.energy = Math.max(0, p.maxEnergy - p.drain); p.drain = 0;
+  p.shield = 0;
+  draw(p, 2);
+}
+
+function endTurn() {
+  if (!G || G.over || !G.mine) return;
+  G.mine = false; render();
+  log("The Keeper stirs beneath the water…");
+  setTimeout(foeTurn, 750);
+}
+function foeTurn() {
+  const foe = G.foe;
+  startTurn(foe, false);
+  // Greedy Keeper: mend when hurt, then biggest damage it can afford, then shield.
+  let guard = 0;
+  const step = () => {
+    if (checkEnd()) { render(); return; }
+    const playable = foe.hand.map((k, i) => [CARDS[k], i]).filter(([c]) => c.cost <= foe.energy);
+    if (!playable.length || guard++ > 8) {
+      G.turn++; G.mine = true; startTurn(G.me, true);
+      log("Your turn. The lamp burns brighter — energy " + G.me.energy + ".");
+      render(); return;
+    }
+    playable.sort((a, b) => score(b[0]) - score(a[0]));
+    const [c, i] = playable[0];
+    foe.energy -= c.cost;
+    const key = foe.hand.splice(i, 1)[0]; foe.discard.push(key);
+    applyCard(foe, G.me, key, "foe");
+    log("The Keeper plays " + c.name + ". " + c.text);
+    render();
+    setTimeout(step, 850);
+  };
+  function score(c) {
+    let s = (c.dmg || 0) * 2 + (c.shield || 0) + (c.draw || 0) * 3 + (c.drain || 0) * 2;
+    if (c.heal) s += foe.hp <= 14 ? c.heal * 2.2 : 1;
+    return s - c.cost;
+  }
+  step();
+}
+
+function cardEl(key, playable, onclick) {
+  const c = CARDS[key];
+  const el = document.createElement("div");
+  el.className = "card " + c.suit + (playable ? " playable" : " dim");
+  el.innerHTML = '<div class="cost">' + c.cost + '</div><div class="name">' + c.name +
+    '</div><div class="art">' + c.icon + '</div><div class="suit">' + c.suit +
+    '</div><div class="text">' + c.text + "</div>";
+  if (onclick) el.onclick = onclick;
+  return el;
+}
+
+function render() {
+  const { me, foe } = G;
+  const set = (id, v) => document.getElementById(id).textContent = v;
+  document.getElementById("foehp").style.width = Math.max(0, foe.hp) / 30 * 100 + "%";
+  document.getElementById("myhp").style.width = Math.max(0, me.hp) / 30 * 100 + "%";
+  set("foehptext", Math.max(0, foe.hp) + " / 30 life");
+  set("myhptext", Math.max(0, me.hp) + " / 30 life");
+  set("foeshield", foe.shield ? "🛡️ " + foe.shield : "");
+  set("myshield", me.shield ? "🛡️ " + me.shield : "");
+  set("foedeck", "Deck " + foe.deck.length + " · Discard " + foe.discard.length);
+  set("mydeck", "Deck " + me.deck.length + " · Discard " + me.discard.length);
+  set("energy", "⚡".repeat(me.energy) + "☆".repeat(Math.max(0, me.maxEnergy - me.energy)) +
+      "  " + me.energy + "/" + me.maxEnergy);
+  set("turnlabel", G.mine ? "YOUR TURN · ROUND " + G.turn : "KEEPER'S TURN · ROUND " + G.turn);
+  document.getElementById("endturn").disabled = !G.mine || G.over;
+  const fh = document.getElementById("foehand"); fh.innerHTML = "";
+  foe.hand.forEach(() => {
+    const b = document.createElement("div");
+    b.className = "card back"; b.style.width = "104px"; b.style.height = "146px";
+    b.textContent = "🔔"; fh.appendChild(b);
+  });
+  const mh = document.getElementById("myhand"); mh.innerHTML = "";
+  me.hand.forEach((key, i) => {
+    const playable = G.mine && CARDS[key].cost <= me.energy;
+    mh.appendChild(cardEl(key, playable, () => playCard(i)));
+  });
+}
+
+document.getElementById("start").onclick = () => { sfx("bell"); newGame(); };
+document.getElementById("again").onclick = () => { sfx("bell"); newGame(); };
+document.getElementById("endturn").onclick = endTurn;
+document.addEventListener("keydown", e => {
+  if (e.key >= "1" && e.key <= "7") playCard(Number(e.key) - 1);
+  if (e.key === "e" || e.key === "E") endTurn();
+  if (e.key === "Enter" && !document.getElementById("battle").classList.contains("on")) newGame();
+});
+
+// Deterministic screenshot states: #title, #battle, #win, #lose render real game screens.
+function demoState(hash) {
+  seed = 20261218;
+  G = { turn: 4, mine: true, over: false,
+        me:  { hp: 22, shield: 6, energy: 4, maxEnergy: 5, deck: buildDeck(),
+               hand: ["strike", "shield", "mend", "slam", "spark"], discard: ["nova", "snare"], drain: 0 },
+        foe: { hp: 17, shield: 4, energy: 3, maxEnergy: 5, deck: buildDeck(),
+               hand: ["nova", "surge", "mend", "strike"], discard: ["shield"], drain: 0 } };
+  if (hash === "#win" || hash === "#lose") {
+    const won = hash === "#win";
+    document.getElementById("endtitle").textContent = won ? "THE BELL IS YOURS" : "THE TIDE TAKES YOU";
+    document.getElementById("endtitle").className = "endtitle " + (won ? "win" : "lose");
+    document.getElementById("endsub").textContent = won
+      ? "The Keeper bows. Somewhere below, the drowned bell rings clear at last."
+      : "Your lamp gutters out, and the Keeper keeps the bell another winter.";
+    show("endscreen");
+  } else if (hash === "#battle") {
+    log("You play Ember Strike. Deal 5 damage. The Keeper's shield cracks.");
+    show("battle"); render();
+  } else {
+    show("title");
+  }
+}
+demoState(location.hash);
+</script>
+</body>
+</html>
